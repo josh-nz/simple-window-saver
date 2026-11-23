@@ -30,6 +30,10 @@ let closedWindows = {}; // name -> savedWindow for closed windows
 // Saved Windows that got deleted this session
 let undoWindows = new Object();
 
+// True once the saved windows have been loaded from storage.
+// Until then the state above is empty, and writing it would wipe the saved windows.
+let isStateLoaded = false;
+
 // Custom SavedWindow object to save only what we need
 function SavedWindow(browserWindow) {
   this.id = browserWindow.id;
@@ -66,6 +70,10 @@ function normaliseUrl(url) {
 }
 
  async function setAllStorage() {
+  if (!isStateLoaded) {
+    console.error("Not saving: saved windows haven't been loaded from storage yet");
+    return;
+  }
   await chrome.storage.local.set({
     savedWindowNames,
     savedWindows,
@@ -100,6 +108,7 @@ async function initialize() {
   // Ensure savedWindowNames exists and savedWindows has entries
   if (!Array.isArray(savedWindowNames)) savedWindowNames = [];
   if (typeof savedWindows !== 'object' || savedWindows === null) savedWindows = {};
+  isStateLoaded = true;
 
   // Clean up orphan names and windows
   syncNamesToWindows();
