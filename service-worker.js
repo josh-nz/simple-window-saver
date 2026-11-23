@@ -34,8 +34,25 @@ let undoWindows = new Object();
 function SavedWindow(browserWindow) {
   this.id = browserWindow.id;
   this.focused = browserWindow.focused;
-  this.tabs = (browserWindow.tabs || []).map(t => ({ id: t.id, url: t.url, pinned: !!t.pinned, title: t.title || '', windowId: t.windowId }));
+  this.tabs = (browserWindow.tabs || []).map(t => ({ id: t.id, url: getTabUrl(t), pinned: !!t.pinned, title: t.title || '', windowId: t.windowId }));
 };
+
+// The url a tab is showing or about to show. A tab that hasn't committed its first
+// navigation yet (e.g. during session restore) has an empty url and the real one in pendingUrl.
+function getTabUrl(tab) {
+  return tab.url || tab.pendingUrl || '';
+}
+
+// Tab suspender extensions replace a tab's url with their own page and keep the real url
+// in a "uri=" parameter, e.g. chrome-extension://<id>/suspended.html#ttl=...&pos=0&uri=https://...
+// Compare using the real url so suspended and unsuspended tabs still match.
+function normaliseUrl(url) {
+  if (url && url.startsWith('chrome-extension://')) {
+    const match = url.match(/[#?&]uri=(.*)$/);
+    if (match) return match[1];
+  }
+  return url || '';
+}
 
 // helper to read/write chrome.storage.local
  async function getAllStorage() {
@@ -61,97 +78,126 @@ function getSavedWindowFromId(id) {
   return savedWindows[windowIdToName[id]];
 }
 
-// Initialize state from storage and current windows
+// Returns true the first time it is called after the browser starts.
+// chrome.storage.session survives service worker restarts but is cleared when the browser
+// restarts (and when the extension is reloaded or updated).
+async function startBrowserSession() {
+  const { sessionStarted } = await chrome.storage.session.get('sessionStarted');
+  if (sessionStarted) return false;
+  await chrome.storage.session.set({ sessionStarted: true });
+  return true;
+}
+
+// Initialize state from storage and current windows.
+// This runs every time the service worker starts, which includes waking up after being suspended.
 async function initialize() {
   const s = await getAllStorage();
-  const browserWindows = await chrome.windows.getAll({ populate: true });
+  const isNewBrowserSession = await startBrowserSession();
+  const browserWindows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
   savedWindowNames = s.savedWindowNames;
   savedWindows = s.savedWindows;
-  windowIdToName = s.windowIdToName;
-  closedWindows = s.closedWindows;
 
   // Ensure savedWindowNames exists and savedWindows has entries
   if (!Array.isArray(savedWindowNames)) savedWindowNames = [];
-  if (typeof savedWindows !== 'object') savedWindows = {};
-  if (typeof closedWindows !== 'object') closedWindows = {};
+  if (typeof savedWindows !== 'object' || savedWindows === null) savedWindows = {};
 
   // Clean up orphan names and windows
   syncNamesToWindows();
 
-  // Reconcile: check open windows and mark windows as open if necessary
-  for (let i in savedWindowNames) {
-    let name = savedWindowNames[i];
-    let savedWindow = savedWindows[name];
-    let isWindowOpened = false;
-
-    // let's check if it's one of the open windows and map their IDs to their names
-    for (const bw of browserWindows) {
-      if (windowsAreEqual(bw, savedWindow)) {
-        markWindowAsOpen(bw, name);
-        savedWindow = new SavedWindow(bw);
-        isWindowOpened = true;
-        break; // ignore duplicate windows with the same tabs
-      }
-    }
-    // clear saved window id if no longer opened
-    if (!isWindowOpened) {
-      closedWindows[name] = savedWindow;
+  // Chrome reuses window and tab ids in each browser session, so ids saved last session can
+  // belong to unrelated windows/tabs now. Forget them so only tab urls are used for matching.
+  if (isNewBrowserSession) {
+    for (const name of savedWindowNames) {
+      const savedWindow = savedWindows[name];
       savedWindow.id = undefined;
+      for (const tab of savedWindow.tabs || []) tab.id = undefined;
     }
   }
 
+  // Rebuild which saved windows are open from the windows that are actually open now
+  windowIdToName = {};
+  closedWindows = {};
+  for (const name of savedWindowNames) closedWindows[name] = savedWindows[name];
+  matchOpenWindows(browserWindows, savedWindowNames);
+  for (const name in closedWindows) closedWindows[name].id = undefined;
+
   await setAllStorage();
-  console.log("Service worker initialized. Saved windows:", savedWindowNames.length);
-}
+  console.log("Service worker initialized. Saved windows:", savedWindowNames.length,
+    "Open:", Object.keys(windowIdToName).length);
 
-// ensure saved names and saved windows are synchronized, skip by checking length (not the best but if there's an orphaned name, most likely the length are different)
-// clean up orphaned names or windows
-async function syncNamesToWindows() {
-  if (savedWindowNames.length == savedWindows.length)
-    return;
-
-  let updatedSavedWindows = {};
-  for (let i in savedWindowNames) {
-    let name = savedWindowNames[i];
-    let savedWindow = savedWindows[name];
-
-    // Clean up orphaned names with no windows, else mark as saved window
-    if (!savedWindow) {
-      savedWindowNames.splice(savedWindowNames.indexOf(name), 1);
-    }
-    else {
-      updatedSavedWindows[name] = savedWindow;
-      delete savedWindows[name];
+  // At browser startup the windows and tabs may not have been restored yet when we first
+  // looked, and tabs restored in the background may never fire an update event.
+  // Check again a few times while the browser finishes restoring.
+  if (isNewBrowserSession) {
+    for (const delay of [2000, 5000, 10000, 20000]) {
+      setTimeout(() => rematchClosedWindows().catch(console.error), delay);
     }
   }
-
-  savedWindows = updatedSavedWindows;
-  await setAllStorage();
 }
 
-// compares a current window to a saved window
+// Check all open windows against saved windows that are not currently open
+async function rematchClosedWindows() {
+  const names = Object.keys(closedWindows).filter(name => savedWindows[name]);
+  if (names.length == 0) return;
+  const browserWindows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
+  if (matchOpenWindows(browserWindows, names).length > 0) {
+    await setAllStorage();
+  }
+}
+
+// Clean up names with no saved window, and saved windows with no name
+function syncNamesToWindows() {
+  savedWindowNames = savedWindowNames.filter(name => savedWindows[name]);
+  const synced = {};
+  for (const name of savedWindowNames) synced[name] = savedWindows[name];
+  savedWindows = synced;
+}
+
+// Matches open browser windows to the given saved windows and marks the matches as open.
+// A window already mapped to a saved window can't be matched again, and each saved window
+// matches at most one browser window. Saved windows that still have an id (only possible
+// within the same browser session) are matched by id first, so a url match can't take their window.
+// Returns the names of the saved windows that were matched.
+function matchOpenWindows(browserWindows, names) {
+  const claimed = new Set(Object.keys(windowIdToName).map(Number));
+  const matched = [];
+  const tryMatch = (name, isMatch) => {
+    const bw = browserWindows.find(w => !claimed.has(w.id) && isMatch(w));
+    if (!bw) return;
+    claimed.add(bw.id);
+    matched.push(name);
+    markWindowAsOpen(bw, name);
+  };
+
+  for (const name of names) {
+    const id = savedWindows[name].id;
+    if (id !== undefined && id !== null) tryMatch(name, w => w.id === id);
+  }
+  for (const name of names) {
+    if (!matched.includes(name)) tryMatch(name, w => tabsMatch(w, savedWindows[name]));
+  }
+  return matched;
+}
+
+// compares a current window's tabs to a saved window's tabs
 // we are optimistic here: as long as the tabs of the new window
 // match those of the saved window, we consider them equal
 // even if the new window has more tabs
-function windowsAreEqual(browserWindow, savedWindow) {
-  // skip check if ID is equal
-  if(browserWindow.id == savedWindow.id) return true;
-
-  if (!browserWindow.tabs || !savedWindow.tabs) {
+function tabsMatch(browserWindow, savedWindow) {
+  if (!browserWindow.tabs || !savedWindow || !savedWindow.tabs) {
     return false;
   }
   if (browserWindow.tabs.length < savedWindow.tabs.length || savedWindow.tabs.length == 0) {
     return false;
   }
-  for (var i in savedWindow.tabs) {
-    const isMatchingURL = browserWindow.tabs[i].url == savedWindow.tabs[i].url;
-    const isMatchingID = browserWindow.tabs[i].id == savedWindow.tabs[i].id;
-    // Either ID or URL will confirm if it was the same tab
-    if (!(isMatchingURL || isMatchingID)) {
-      return false;
-    }
-  }
-  return true;
+  return savedWindow.tabs.every((savedTab, i) => {
+    const tab = browserWindow.tabs[i];
+    // Either ID or URL will confirm if it was the same tab.
+    // Saved tab ids are cleared at browser startup, so an id match is only from this session.
+    if (savedTab.id !== undefined && savedTab.id !== null && tab.id === savedTab.id) return true;
+    const url = normaliseUrl(getTabUrl(tab));
+    return url !== '' && url === normaliseUrl(savedTab.url);
+  });
 }
 
 async function markWindowAsOpen(browserWindow, displayName) {
@@ -224,7 +270,7 @@ async function undoDeleteSavedWindow(name) {
   savedWindowNames.splice(index, 0, name);
 
   // mark it as closed or open
-  if (undoWindows.closedWindow) { closedWindows[name] = savedWindow; console.log("Closed");}
+  if (undoWindows[name].closedWindow) { closedWindows[name] = savedWindow; console.log("Closed");}
   else markWindowAsOpen(savedWindow, name);
 
   
@@ -275,6 +321,7 @@ async function openWindow(name) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     try {
+      await ready;
       if (msg && msg.type === 'getState') {
         const state = await getAllStorage();
         // Also include DEFAULT_NAME
@@ -348,39 +395,46 @@ async function backupSavedWindows() {
   await chrome.storage.local.set({ backup: updatedBackup });
 }
 
+// initialize on startup.
+// Every event handler waits for this, so events fired while the service worker is starting
+// (e.g. tabs loading during browser startup) see the saved windows instead of empty state.
+const ready = initialize().catch(console.error);
+
+// Runs a handler once initialization has finished
+function whenReady(handler) {
+  ready.then(handler).catch(console.error);
+}
+
 // Event listeners to track window/tab lifecycle
 chrome.windows.onCreated.addListener((window) => {
-  onWindowCreated(window).catch(console.error);
+  whenReady(() => onWindowCreated(window));
 }, { windowTypes: ['normal'] });
 
 chrome.windows.onRemoved.addListener((windowId) => {
-  onWindowRemoved(windowId).catch(console.error);
+  whenReady(() => onWindowRemoved(windowId));
 }, { windowTypes: ['normal'] });
 
 chrome.windows.onFocusChanged.addListener((windowId) => {
-  onWindowFocusChanged(windowId).catch(console.error);
-  backupSavedWindows();
+  whenReady(() => onWindowFocusChanged(windowId));
+  whenReady(() => backupSavedWindows());
 }, { windowTypes: ['normal'] });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  onTabUpdated(tabId, changeInfo, tab).catch(console.error);
+  whenReady(() => onTabUpdated(tabId, changeInfo, tab));
 });
 
 chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
-  onTabRemoved(tabId, removeInfo).catch(console.error);
+  whenReady(() => onTabRemoved(tabId, removeInfo));
 });
 
 chrome.tabs.onActivated.addListener((activeInfo) => {
-  onTabActivated(activeInfo.tabId, activeInfo.windowId);
+  whenReady(() => onTabActivated(activeInfo.tabId, activeInfo.windowId));
 });
 
 chrome.tabs.onDetached.addListener((tabId, detachedInfo) => {
-  onTabDetached(tabId, detachedInfo);
+  whenReady(() => onTabDetached(tabId, detachedInfo));
 });
 
 chrome.tabs.onAttached.addListener((tabId, attachedInfo) => {
-  onTabAttached(tabId, attachedInfo);
+  whenReady(() => onTabAttached(tabId, attachedInfo));
 });
-
-// initialize on startup
-initialize().catch(console.error);

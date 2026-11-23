@@ -5,23 +5,20 @@
 // updates a window in response to a tab event
 function onTabChanged(tabId, windowId) {
   chrome.windows.get(windowId, { populate: true }, function (browserWindow) {
+    // exit if the window is already gone
+    if (chrome.runtime.lastError || !browserWindow || !browserWindow.tabs) return;
     // exit no tabs are in the window anymore, happens when window is closing
     if (browserWindow.tabs.length == 0) return;
 
-    // if the window is saved, we update it
     var name = windowIdToName[windowId];
+    if (!name) {
+      // the window isn't saved yet, check if it matches a closed saved window
+      const closedNames = Object.keys(closedWindows).filter(n => savedWindows[n]);
+      name = matchOpenWindows([browserWindow], closedNames)[0];
+    }
+    // if the window is saved, we update it
     if (name) {
       savedWindows[name] = new SavedWindow(browserWindow);
-    } else {
-      // otherwise we double check that it's not saved
-      for (let key_name in closedWindows) {
-        var savedWindow = closedWindows[key_name];
-        if (windowsAreEqual(browserWindow, savedWindow)) {
-          savedWindows[key_name] = new SavedWindow(browserWindow);
-          markWindowAsOpen(browserWindow, key_name);
-          name = key_name;
-        }
-      }
     }
 
     // update the changed tab if window is saved
@@ -37,8 +34,8 @@ function onTabChanged(tabId, windowId) {
       active: true,
       windowId: windowId
     }, (tabs) => {
-      if (tabs.length > 0 && tabs[0].id != tabId) {
-        const savedWindow = getSavedWindowFromId(windowId);
+      const savedWindow = getSavedWindowFromId(windowId);
+      if (savedWindow && tabs && tabs.length > 0 && tabs[0].id != tabId) {
         updateBadgeForTab(tabs[0].id, savedWindow.tabs.length.toString());
       }
     });
