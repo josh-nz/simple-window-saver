@@ -68,7 +68,7 @@ async function onTabDetached(tabId, detachedInfo) {
   await onTabChanged(tabId, oldWindowId);
   try {
     updateBadgeForTab(tabId, "");
-    updateBadgeForWindow(getSavedWindowFromId(oldWindowId));
+    if (windowIdToName[oldWindowId]) updateBadgeForWindowId(oldWindowId);
   } catch (e) {
     console.log("onTabDetached error:" + e);
   }
@@ -108,6 +108,6 @@ async function onWindowFocusChanged(windowId) {
     const s = savedWindows[name];
     s.focused = (s.id === windowId);
   }
-  updateBadgeForWindow(getSavedWindowFromId(windowId));
+  if (windowIdToName[windowId]) updateBadgeForWindowId(windowId);
   await setAllStorage();
 }

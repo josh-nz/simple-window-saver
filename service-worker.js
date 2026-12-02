@@ -394,6 +394,19 @@ async function updateBadgeForTab(tabId, count) {
   }
 }
 
+// Updates the badge for all tabs of an open window, using the window's current tabs.
+// Don't pass a saved window to updateBadgeForWindow instead: its tab ids can be out of date,
+// e.g. just after the list has been opened in a new window, or after a browser restart.
+async function updateBadgeForWindowId(windowId) {
+  let browserWindow;
+  try {
+    browserWindow = await chrome.windows.get(windowId, { populate: true });
+  } catch (e) {
+    return; // the window has closed, or windowId is WINDOW_ID_NONE
+  }
+  updateBadgeForWindow(browserWindow);
+}
+
 async function updateBadgeForWindow(browserWindow) {
   if (!browserWindow || !browserWindow.id) return;
   const count = windowIdToName[browserWindow.id] ? browserWindow.tabs.length.toString() : "";
