@@ -150,13 +150,19 @@ async function appendWindowToList(displayName, currentWindowName) {
     li.addEventListener('click', (e) => {
       e.preventDefault();
 
-      chrome.windows.update(savedWindow.id, {focused: true});
+      // close the popup once the other window has focus
+      chrome.windows.update(savedWindow.id, {focused: true}, () => window.close());
     });
-  } 
+  }
   // opened saved window - open
   else {
     li.addEventListener('click', () => {
-      chrome.runtime.sendMessage({ type: 'openWindow', name: displayName }, (resp) => { refresh(); });
+      // Wait for the window to open, then close the popup, which otherwise can stay open
+      // in the original window. If opening failed, keep the popup open and refresh it instead.
+      chrome.runtime.sendMessage({ type: 'openWindow', name: displayName }, (resp) => {
+        if (resp && resp.ok) window.close();
+        else refresh();
+      });
     });
   }
 
