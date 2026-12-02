@@ -386,7 +386,12 @@ async function updateBadgeForTab(tabId, count) {
     }
     chrome.action.setBadgeText({ tabId, text: count });
     chrome.action.setBadgeBackgroundColor({ color: 'green' });
-  } catch (e) { console.log(e); }
+  } catch (e) {
+    // The tab can close or be replaced (e.g. by a preloaded page) between the tab event
+    // and this update. There is no badge to set for it then, so that's not worth logging.
+    if (String(e && e.message).startsWith("No tab with id")) return;
+    console.log(e);
+  }
 }
 
 async function updateBadgeForWindow(browserWindow) {
