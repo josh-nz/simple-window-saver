@@ -10,9 +10,9 @@ Note: it does not work well with Tab Groups. Please do not use it with Tab Group
 If you have feedback or suggestions, do not hesitate to contact me at elcoms.khang@gmail.com. And if you like this extension, remember to give it a good rating!
 
 - - Data collection - -
-Simple Window Saver uses Google Analytics only to track installs.
+Simple Window Saver does not collect or send any data. It makes no network requests and has no analytics or tracking.
 
-I DO NOT track the urls or titles of the windows/tabs you save, or the names of the saved windows. If you have any concerns about this, you are welcome to inspect the source code (github link below, or use Chrome's web inspector).
+Your saved windows (their names and tab urls) are stored only in your browser's local extension storage, on your computer. If you have any concerns about this, you are welcome to inspect the source code (github link below, or use Chrome's web inspector).
 
 - - Contributors - -
 This is restoration of the original Simple Windows Saver by Nick Baum.
@@ -24,7 +24,7 @@ Version 1.3:
 * made most recently opened windows appear at the top of the list
 * fixed click-to-focus
 * added support pinned tabs
-* Google Analytics
+* Google Analytics (removed in version 2.0)
 Version 1.2: improvements in reliability
 Version 1.1: click an open window to focus it
 Version 1.0: initial release
