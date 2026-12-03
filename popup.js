@@ -47,7 +47,7 @@ async function refresh() {
     // populate list of windows
     // The most recently saved or opened window is last in savedWindowNames.
     // Each item is inserted at the top of the list, so going first to last puts it at the top.
-    savedWindowListEl.innerHTML = '';
+    savedWindowListEl.replaceChildren();
     for (const name of savedWindowNames) {
       const savedWindow = savedWindows[name];
       if (!savedWindow) continue;
@@ -101,7 +101,7 @@ function appendWindowToList(displayName, currentWindowName, state) {
     };
     
     li.className = "deleted";
-    setText(li, "<b>" + displayName + "<\/b> was deleted.");
+    setText(li, [{ bold: displayName }, " was deleted."]);
 
     // show the form if current window
     if (displayName == currentWindowName) {
@@ -134,17 +134,18 @@ function appendWindowToList(displayName, currentWindowName, state) {
         
         // undo UI
         li.className = undoInfo.class;
-        setText(li, undoInfo.text);
+        restoreText(li, undoInfo.text);
       }
     });
 });
   
   var count = savedWindow.tabs.length;
-  var text = displayName + " (" + count + ")";
+  var label = displayName + " (" + count + ")";
+  var text = [label];
   // current - not clickable
   if (displayName == currentWindowName) {
     li.className = "current";
-    text = "This is <b>" + text + "<\/b>.";
+    text = ["This is ", { bold: label }, "."];
   } 
   // closed saved window - focus
   else if (savedWindow.id && state.windowIdToName[savedWindow.id]) {
@@ -172,14 +173,26 @@ function appendWindowToList(displayName, currentWindowName, state) {
   savedWindowListEl.insertBefore(li, savedWindowListEl.firstChild);
 }
 
-// given a list element, sets the text
-function setText(element, text) {
-  element.childNodes[1].innerHTML = text;
+// given a list element, sets the text.
+// parts is a list of plain strings and { bold: string } items. Everything is added
+// as text, never as HTML, so a list name can't add markup to the popup.
+function setText(element, parts) {
+  element.querySelector('.text').replaceChildren(...parts.map(part => {
+    if (typeof part === 'string') return document.createTextNode(part);
+    const b = document.createElement('b');
+    b.textContent = part.bold;
+    return b;
+  }));
 }
 
-// given a list element, gets the text
+// given a list element, gets a copy of its text, for restoreText()
 function getText(element) {
-  return element.childNodes[1].innerHTML;
+  return Array.from(element.querySelector('.text').childNodes, node => node.cloneNode(true));
+}
+
+// given a list element, puts back text saved by getText()
+function restoreText(element, nodes) {
+  element.querySelector('.text').replaceChildren(...nodes);
 }
 
 
