@@ -103,11 +103,5 @@ async function onWindowRemoved(windowId) {
 }
 
 async function onWindowFocusChanged(windowId) {
-  // update savedWindow focused flags
-  for (const name of Object.keys(savedWindows)) {
-    const s = savedWindows[name];
-    s.focused = (s.id === windowId);
-  }
   if (windowIdToName[windowId]) updateBadgeForWindowId(windowId);
-  await setAllStorage();
 }

@@ -37,9 +37,13 @@ let isStateLoaded = false;
 // Custom SavedWindow object to save only what we need
 function SavedWindow(browserWindow) {
   this.id = browserWindow.id;
-  this.focused = browserWindow.focused;
-  this.tabs = (browserWindow.tabs || []).map(t => ({ id: t.id, url: getTabUrl(t), pinned: !!t.pinned, title: t.title || '', windowId: t.windowId }));
+  this.tabs = (browserWindow.tabs || []).map(t => savedTab(t.id, getTabUrl(t), t.pinned));
 };
+
+// The fields kept for each saved tab. Titles and other details aren't stored, because nothing uses them.
+function savedTab(id, url, pinned) {
+  return { id, url, pinned: !!pinned };
+}
 
 // The url a tab is showing or about to show. A tab that hasn't committed its first
 // navigation yet (e.g. during session restore) has an empty url and the real one in pendingUrl.
@@ -108,6 +112,13 @@ async function initialize() {
   // Ensure savedWindowNames exists and savedWindows has entries
   if (!Array.isArray(savedWindowNames)) savedWindowNames = [];
   if (typeof savedWindows !== 'object' || savedWindows === null) savedWindows = {};
+  // Earlier versions also stored a focused flag and each tab's title and window id.
+  // Drop them, so they are removed from storage the next time it is written.
+  for (const savedWindow of Object.values(savedWindows)) {
+    if (!savedWindow || !Array.isArray(savedWindow.tabs)) continue;
+    delete savedWindow.focused;
+    savedWindow.tabs = savedWindow.tabs.map(t => savedTab(t.id, t.url, t.pinned));
+  }
   isStateLoaded = true;
 
   // Clean up orphan names and windows
