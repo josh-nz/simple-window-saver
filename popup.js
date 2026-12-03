@@ -45,12 +45,13 @@ async function refresh() {
     }
 
     // populate list of windows
+    // The most recently saved or opened window is last in savedWindowNames.
+    // Each item is inserted at the top of the list, so going first to last puts it at the top.
     savedWindowListEl.innerHTML = '';
-    for (let i = savedWindowNames.length - 1; i >= 0; i--) {
-      const name = savedWindowNames[i];
+    for (const name of savedWindowNames) {
       const savedWindow = savedWindows[name];
       if (!savedWindow) continue;
-      appendWindowToList(name, currentWindowName);
+      appendWindowToList(name, currentWindowName, state);
     }
   });
 }
@@ -76,9 +77,10 @@ async function saveWindowHandler(e) {
   });
 }
 
-async function appendWindowToList(displayName, currentWindowName) {
-  // get state again in case it got updated
-  const state = await getState();
+// Adds a saved window to the top of the list.
+// This is synchronous, using the state refresh() already has, so items are added
+// in the order refresh() calls it.
+function appendWindowToList(displayName, currentWindowName, state) {
   const savedWindows = state.savedWindows || {};
 
   const savedWindow = savedWindows[displayName];
