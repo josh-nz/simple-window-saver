@@ -15,6 +15,10 @@ async function init() {
 
   // initialize links
   formEl.addEventListener('submit', saveWindowHandler);
+  $('settingsLink').addEventListener('click', (e) => {
+    e.preventDefault();
+    chrome.runtime.openOptionsPage();
+  });
 
   // refresh UI
   refresh();

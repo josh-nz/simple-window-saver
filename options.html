@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Simple Window Saver settings</title>
+    <link rel="stylesheet" type="text/css" href="options.css" />
+    <script src="settings.js"></script>
+    <script src="options.js"></script>
+  </head>
+
+  <body>
+    <fieldset>
+      <legend>New lists are created</legend>
+      <label><input type="radio" name="newListPosition" value="top" /> At the top</label>
+      <label><input type="radio" name="newListPosition" value="bottom" /> At the bottom</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Opening a list</legend>
+      <label><input type="radio" name="openedListPosition" value="top" /> Moves it to the top</label>
+      <label><input type="radio" name="openedListPosition" value="none" /> Does not move it</label>
+      <label><input type="radio" name="openedListPosition" value="bottom" /> Moves it to the bottom</label>
+    </fieldset>
+
+    <p id="status" role="status"></p>
+  </body>
+</html>

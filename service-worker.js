@@ -2,7 +2,7 @@
 // Provides persistent state via chrome.storage.local and listens to window/tab events.
 
 try {
-  importScripts("./eventHandlers.js");
+  importScripts("./eventHandlers.js", "./settings.js");
 } catch (e) {
   console.log(e);
 }
@@ -227,13 +227,24 @@ async function markWindowAsOpen(browserWindow, displayName) {
   updateBadgeForWindow(browserWindow);
 }
 
+// Puts a name at the top or bottom of the popup list, or leaves it where it is for "none".
+// The popup shows the last name in savedWindowNames at the top.
+function placeInList(name, position) {
+  const index = savedWindowNames.indexOf(name);
+  if (position === "none" && index >= 0) return;
+  if (index >= 0) savedWindowNames.splice(index, 1);
+  if (position === "bottom") savedWindowNames.unshift(name);
+  else savedWindowNames.push(name);
+}
+
 async function saveWindow(browserWindow, displayName) {
   // we don't accept empty or duplicate names
   if (displayName == "" || savedWindows[displayName]) return;
 
   const newWindow = new SavedWindow(browserWindow);
   savedWindows[displayName] = newWindow;
-  savedWindowNames.push(displayName);
+  const { newListPosition } = await getSettings();
+  placeInList(displayName, newListPosition);
   markWindowAsOpen(browserWindow, displayName);
 
   await setAllStorage();
@@ -328,9 +339,9 @@ async function openWindow(name) {
     }
   }
   
-  // move the window to the end of the list (so it appears at the top of the popup)
-  savedWindowNames.splice(savedWindowNames.indexOf(name), 1);
-  savedWindowNames[savedWindowNames.length] = name;
+  // move the list to where the settings say
+  const { openedListPosition } = await getSettings();
+  placeInList(name, openedListPosition);
   await setAllStorage();
 
   
