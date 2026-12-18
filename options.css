@@ -15,14 +15,16 @@ body {
 
 fieldset {
   border: none;
-  margin: 0 0 16px;
+  margin: 0 0 24px;
   padding: 0;
 }
 
+/* section headings, clearly larger than the settings under them */
 legend {
   padding: 0;
+  font-size: 125%;
   font-weight: bold;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 /* radio button choices */
@@ -51,7 +53,7 @@ select, button, input[type="number"], input[type="text"] {
   margin: 0;
 }
 
-#backupsToKeep, #backupIntervalDays {
+#backupsToKeep {
   width: 4em;
 }
 
@@ -64,6 +66,77 @@ select, button, input[type="number"], input[type="text"] {
   margin: 8px 0 0;
   color: #666;
   font-size: 90%;
+}
+
+#keepDeletedListsDays, #backupIntervalDays {
+  width: 4em;
+}
+
+#deletedLists {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* A one-line entry is the same height as the rows above. A long entry wraps like ordinary
+   text, and a long name breaks rather than widening the page. */
+#deletedLists li {
+  line-height: 20px;
+  padding: 5px 0;
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+/* A deleted list's line opens and closes its tabs. The usual arrow before it is replaced
+   with one after it, which turns to point down when open. */
+#deletedLists summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+#deletedLists summary::-webkit-details-marker {
+  display: none;
+}
+
+#deletedLists summary::after {
+  content: "\25B8";
+  display: inline-block;
+  margin-left: 6px;
+  color: #666;
+  transition: transform 0.15s;
+}
+
+#deletedLists details[open] > summary::after {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #deletedLists summary::after {
+    transition: none;
+  }
+}
+
+/* the tabs in an open list */
+#deletedLists ul.tabs {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0 0 0 16px;
+  font-size: 90%;
+}
+
+#deletedLists ul.tabs li {
+  padding: 2px 0;
+  margin: 0;
+  line-height: 18px;
+}
+
+/* rows are flex, which would otherwise override the hidden attribute */
+.row[hidden] {
+  display: none;
+}
+
+#purgeConfirmText {
+  color: #c00;
 }
 
 .note {

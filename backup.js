@@ -11,7 +11,6 @@
 
 const BACKUP_ALARM = "bookmarkBackupCheck";
 const BACKUP_CHECK_MINUTES = 60;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Backups run one at a time
 let backupQueue = Promise.resolve();

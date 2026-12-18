@@ -6,21 +6,26 @@
 // How often to back up the lists to bookmarks: a whole number of days, where 0 is never.
 // How many of this browser's bookmark backups to keep: a whole number, where 0 keeps every backup.
 // The name of the bookmarks folder that holds the backups.
+// How many days to keep deleted lists before removing them: a whole number, where 0 removes them straight away.
 const DEFAULT_SETTINGS = {
   newListPosition: "top",
   openedListPosition: "top",
   backupIntervalDays: 0,
   backupsToKeep: 1,
-  backupFolderName: "Simple Window Saver backups"
+  backupFolderName: "Simple Window Saver backups",
+  keepDeletedListsDays: 30
 };
 
 const MAX_FOLDER_NAME_LENGTH = 100;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const SETTING_VALUES = {
   newListPosition: ["top", "bottom"],
   openedListPosition: ["top", "none", "bottom"],
   backupIntervalDays: value => Number.isSafeInteger(value) && value >= 0,
   backupsToKeep: value => Number.isSafeInteger(value) && value >= 0,
+  keepDeletedListsDays: value => Number.isSafeInteger(value) && value >= 0,
   // not blank, no spaces at either end, and not too long
   backupFolderName: value => typeof value === "string" && value.length > 0 &&
     value === value.trim() && value.length <= MAX_FOLDER_NAME_LENGTH

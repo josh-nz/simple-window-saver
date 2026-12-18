@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   setUpBackupSettings(settings);
+  setUpDeletedLists(settings);
 });
 
 // Sets up a box for a setting that is 0 or a whole number above 0. It saves when the number is
@@ -154,6 +155,121 @@ function renderBackupInfo(info) {
     div.textContent = line;
     return div;
   }));
+}
+
+/* DELETED LISTS */
+
+function setUpDeletedLists(settings) {
+  let keepDays = settings.keepDeletedListsDays;
+  setUpWholeNumberInput('keepDeletedListsDays', 'keepDeletedListsDays', keepDays, "Days to keep deleted lists",
+    (days) => {
+      keepDays = days;
+      // remove any lists that are now past the new limit
+      chrome.runtime.sendMessage({ type: 'purgeExpiredDeletedLists' });
+      renderDeletedLists(keepDays);
+    });
+
+  const purgeButton = document.getElementById('purgeDeleted');
+  const purgeRow = document.getElementById('purgeRow');
+  const confirmRow = document.getElementById('purgeConfirm');
+  purgeButton.addEventListener('click', () => {
+    const count = document.querySelectorAll('#deletedLists li[data-name]').length;
+    document.getElementById('purgeConfirmText').textContent =
+      "Permanently remove " + count + (count == 1 ? " deleted list" : " deleted lists") + "? This can't be undone.";
+    purgeRow.hidden = true;
+    confirmRow.hidden = false;
+  });
+  document.getElementById('purgeCancel').addEventListener('click', () => {
+    confirmRow.hidden = true;
+    purgeRow.hidden = false;
+  });
+  document.getElementById('purgeYes').addEventListener('click', () => {
+    confirmRow.hidden = true;
+    purgeRow.hidden = false;
+    chrome.runtime.sendMessage({ type: 'purgeDeletedLists' }, (resp) => {
+      const count = resp && resp.count || 0;
+      showStatus(count == 1 ? "Removed 1 deleted list" : "Removed " + count + " deleted lists");
+      renderDeletedLists(keepDays);
+    });
+  });
+
+  renderDeletedLists(keepDays);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && (changes.deletedLists || changes.backup)) renderDeletedLists(keepDays);
+  });
+}
+
+// Lists the deleted lists, most recently deleted first, with when each will be removed
+async function renderDeletedLists(keepDays) {
+  const { backup = {}, deletedLists = {} } = await chrome.storage.local.get(['backup', 'deletedLists']);
+  const entries = Object.entries(deletedLists)
+    .filter(([name]) => backup[name])
+    .sort((a, b) => b[1].deletedAt - a[1].deletedAt);
+
+  const list = document.getElementById('deletedLists');
+  // keep lists open that were open before this refresh
+  const openNames = new Set(Array.from(list.querySelectorAll('li[data-name] > details[open]'),
+    details => details.parentElement.dataset.name));
+
+  if (entries.length === 0) {
+    const li = document.createElement('li');
+    li.textContent = "No deleted lists";
+    list.replaceChildren(li);
+  } else {
+    list.replaceChildren(...entries.map(([name, { deletedAt }]) => {
+      const tabs = backup[name].tabs || [];
+      const removeAt = new Date(deletedAt + keepDays * DAY_MS);
+      const li = document.createElement('li');
+      li.dataset.name = name;
+
+      // the summary line, with the arrow after it, opens and closes the list of tabs
+      const details = document.createElement('details');
+      details.open = openNames.has(name);
+      const summary = document.createElement('summary');
+      const b = document.createElement('b');
+      b.textContent = name;
+      summary.append(b, " (" + tabs.length + (tabs.length == 1 ? " tab" : " tabs") + "), deleted " +
+        new Date(deletedAt).toLocaleDateString() + ", removed after " + removeAt.toLocaleDateString());
+
+      const tabList = document.createElement('ul');
+      tabList.className = 'tabs';
+      tabList.append(...tabs.map(tab => {
+        const item = document.createElement('li');
+        item.append(tabLink(tab));
+        return item;
+      }));
+
+      details.append(summary, tabList);
+      li.append(details);
+      return li;
+    }));
+  }
+  document.getElementById('purgeDeleted').disabled = entries.length === 0;
+}
+
+// Addresses that could run code when opened are shown as text, never as links
+const UNSAFE_URL = /^\s*(javascript|data|vbscript):/i;
+
+// A link to a deleted list's tab, showing its title if one was stored (older lists have them),
+// otherwise its url. It opens in a new tab through the tabs API, which, unlike a plain link,
+// can also open browser and extension pages.
+function tabLink(tab) {
+  const url = tab.url || "";
+  const text = tab.title || url || "(blank tab)";
+  if (!url || UNSAFE_URL.test(url)) {
+    const span = document.createElement('span');
+    span.textContent = text;
+    return span;
+  }
+  const a = document.createElement('a');
+  a.href = url;
+  a.textContent = text;
+  a.title = url;
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    chrome.tabs.create({ url });
+  });
+  return a;
 }
 
 // Shows a message under the settings. "Saved" disappears after 300 ms.

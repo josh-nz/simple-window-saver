@@ -50,6 +50,24 @@
       <p id="backupInfo" role="status"></p>
     </fieldset>
 
+    <fieldset>
+      <legend>Deleted lists</legend>
+      <label class="inline">
+        Keep deleted lists for
+        <input type="number" id="keepDeletedListsDays" min="0" step="1" inputmode="numeric" required />
+        days (0 removes them straight away)
+      </label>
+      <ul id="deletedLists"></ul>
+      <div class="row" id="purgeRow">
+        <button type="button" id="purgeDeleted">Purge deleted lists</button>
+      </div>
+      <div class="row" id="purgeConfirm" hidden>
+        <span id="purgeConfirmText"></span>
+        <button type="button" id="purgeYes">Purge</button>
+        <button type="button" id="purgeCancel">Cancel</button>
+      </div>
+    </fieldset>
+
     <p id="status" role="status"></p>
   </body>
 </html>

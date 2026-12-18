@@ -2,7 +2,7 @@
 // Provides persistent state via chrome.storage.local and listens to window/tab events.
 
 try {
-  importScripts("./eventHandlers.js", "./settings.js", "./backup.js");
+  importScripts("./eventHandlers.js", "./settings.js", "./backup.js", "./deletedLists.js");
 } catch (e) {
   console.log(e);
 }
@@ -248,15 +248,17 @@ async function saveWindow(browserWindow, displayName) {
   markWindowAsOpen(browserWindow, displayName);
 
   await setAllStorage();
+  await forgetDeletedList(displayName);
   return browserWindow;
 }
 
 async function deleteSavedWindow(name) {
   // save info for undo
   const idx = savedWindowNames.indexOf(name);
-  if (savedWindows[name]) {
+  const deletedWindow = savedWindows[name];
+  if (deletedWindow) {
     undoWindows[name] = { 
-      savedWindow: savedWindows[name],
+      savedWindow: deletedWindow,
       index: idx,
       closedWindow: closedWindows[name]
     };
@@ -287,12 +289,16 @@ async function deleteSavedWindow(name) {
   if (closedWindows[name]) delete closedWindows[name];
 
   await setAllStorage();
+  // keep a copy for the number of days in the settings
+  if (deletedWindow) await recordDeletedList(name, deletedWindow);
   return true;
 }
 
 // undo a deletion
 // called when the user presse the undo button
 async function undoDeleteSavedWindow(name) {
+  // nothing to undo, for example after "Purge deleted lists"
+  if (!undoWindows[name]) return false;
   var savedWindow = undoWindows[name].savedWindow;
   const index = undoWindows[name].index;
 
@@ -309,6 +315,7 @@ async function undoDeleteSavedWindow(name) {
   delete undoWindows[name];
   
   await setAllStorage();
+  await forgetDeletedList(name);
   return true;
 }
 
@@ -385,6 +392,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else if (msg && msg.type === 'backupNow') {
         sendResponse(await backupToBookmarks(true));
         return;
+      } else if (msg && msg.type === 'purgeDeletedLists') {
+        sendResponse({ count: await purgeDeletedLists(true) });
+        return;
+      } else if (msg && msg.type === 'purgeExpiredDeletedLists') {
+        sendResponse({ count: await purgeDeletedLists() });
+        return;
       } else if (msg && msg.type === 'renameBackupFolder') {
         sendResponse({ renamed: await renameBackupFolder() });
         return;
@@ -446,12 +459,6 @@ async function updateBadgeForWindow(browserWindow) {
   }
 }
 
-async function backupSavedWindows() {
-  // Merge backups with latest savedWindows. Never remove any savedWindows
-  const chromeStorage = await chrome.storage.local.get('backup');
-  const updatedBackup = Object.keys(chromeStorage).length == 0 ? {...savedWindows} : { ...chromeStorage.backup, ...savedWindows };
-  await chrome.storage.local.set({ backup: updatedBackup });
-}
 
 // initialize on startup.
 // Every event handler waits for this, so events fired while the service worker is starting
@@ -497,17 +504,21 @@ chrome.tabs.onAttached.addListener((tabId, attachedInfo) => {
   whenReady(() => onTabAttached(tabId, attachedInfo));
 });
 
-// Bookmark backups: check whether one is due every hour and when the browser starts
+// Every hour and when the browser starts: back up to bookmarks if one is due,
+// and remove deleted lists that have been kept long enough
 whenReady(() => ensureBackupAlarm());
 
+// date any deleted lists that were kept before deletion dates were recorded
+whenReady(() => dateUntrackedDeletedLists());
+
+function runScheduledTasks() {
+  whenReady(() => backupToBookmarks());
+  whenReady(() => purgeDeletedLists());
+}
+
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === BACKUP_ALARM) whenReady(() => backupToBookmarks());
+  if (alarm.name === BACKUP_ALARM) runScheduledTasks();
 });
 
-chrome.runtime.onStartup.addListener(() => {
-  whenReady(() => backupToBookmarks());
-});
-
-chrome.runtime.onInstalled.addListener(() => {
-  whenReady(() => backupToBookmarks());
-});
+chrome.runtime.onStartup.addListener(runScheduledTasks);
+chrome.runtime.onInstalled.addListener(runScheduledTasks);
