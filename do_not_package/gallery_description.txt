@@ -12,7 +12,7 @@ If you have feedback or suggestions, do not hesitate to contact me at elcoms.kha
 - - Data collection - -
 Simple Window Saver does not collect or send any data. It makes no network requests and has no analytics or tracking.
 
-Your saved windows (their names and tab urls) are stored only in your browser's local extension storage, on your computer. If you have any concerns about this, you are welcome to inspect the source code (github link below, or use Chrome's web inspector).
+Your saved windows (their names and tab urls) are stored only in your browser's local extension storage, on your computer. If you turn on bookmark backups in the settings, they are also saved as bookmarks, which are synced like your other bookmarks if browser sync is on. If you have any concerns about this, you are welcome to inspect the source code (github link below, or use Chrome's web inspector).
 
 - - Contributors - -
 This is restoration of the original Simple Windows Saver by Nick Baum.

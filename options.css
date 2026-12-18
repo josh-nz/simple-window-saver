@@ -1,7 +1,16 @@
+/* Chrome sizes its settings box to fit this page. With no fixed size, the text rewraps as the box
+   resizes, which resizes the box again, and a scrollbar coming and going makes it worse. A fixed
+   size, with space always kept for a scrollbar, stops the box resizing itself. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   font-family: "Helvetica", "sans-serif";
   font-size: 100%;
   margin: 10px;
+  width: 520px;
+  min-height: 580px;
 }
 
 fieldset {
@@ -11,14 +20,57 @@ fieldset {
 }
 
 legend {
+  padding: 0;
   font-weight: bold;
   margin-bottom: 6px;
 }
 
+/* radio button choices */
 label {
   display: block;
   margin: 4px 0;
   cursor: pointer;
+}
+
+/* In the settings sections, every line of boxes or buttons is a row of the same height with the
+   same space between rows. Controls are lined up on the left. */
+label.inline, .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin: 2px 0;
+}
+
+label.inline {
+  cursor: default;
+}
+
+select, button, input[type="number"], input[type="text"] {
+  font-size: 100%;
+  margin: 0;
+}
+
+#backupsToKeep, #backupIntervalDays {
+  width: 4em;
+}
+
+#backupFolderName {
+  width: 18em;
+}
+
+/* the last backup details look like the note above them, with lines spaced like it too */
+#backupInfo {
+  margin: 8px 0 0;
+  color: #666;
+  font-size: 90%;
+}
+
+.note {
+  color: #666;
+  font-size: 90%;
+  max-width: 32em;
+  margin: 6px 0 10px;
 }
 
 #status {

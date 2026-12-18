@@ -22,6 +22,34 @@
       <label><input type="radio" name="openedListPosition" value="bottom" /> Moves it to the bottom</label>
     </fieldset>
 
+    <fieldset>
+      <legend>Back up lists to bookmarks</legend>
+      <label class="inline">
+        Back up every
+        <input type="number" id="backupIntervalDays" min="0" step="1" inputmode="numeric" required />
+        days (0 is never back up)
+      </label>
+      <label class="inline">
+        Keep the last
+        <input type="number" id="backupsToKeep" min="0" step="1" inputmode="numeric" required />
+        backups (0 keeps them all)
+      </label>
+      <label class="inline">
+        Bookmarks folder
+        <input type="text" id="backupFolderName" maxlength="100" required spellcheck="false" />
+      </label>
+      <p class="note">
+        Backups go in this folder, in Other bookmarks. Changing the name renames the folder.
+        Older backups are removed the next time a backup runs.
+        A backup only runs if your lists have changed. If browser sync is on, backups are synced
+        like your other bookmarks.
+      </p>
+      <div class="row">
+        <button type="button" id="backupNow">Back up now</button>
+      </div>
+      <p id="backupInfo" role="status"></p>
+    </fieldset>
+
     <p id="status" role="status"></p>
   </body>
 </html>

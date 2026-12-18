@@ -9,3 +9,5 @@ As the title reveals, simplicity is the name of the game. Unlike other session m
 
 # Privacy Policy
 Simple Window Saver Restored **does not collect any information from you.** Data is only saved locally in your browser and deleted when the extension is removed. No data saved in the extension's local storage is sent out of your PC.
+
+If you turn on bookmark backups in the settings, your saved lists (their names and tab URLs) are also saved as bookmarks in your browser. Like your other bookmarks, they are synced to your other devices if browser sync is on, and they stay in your bookmarks if the extension is removed.

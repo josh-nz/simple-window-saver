@@ -24,6 +24,10 @@
 	},
   "permissions": [
     "tabs",
-    "storage"
-	]
+    "storage",
+    "alarms"
+	],
+  "optional_permissions": [
+    "bookmarks"
+  ]
 }

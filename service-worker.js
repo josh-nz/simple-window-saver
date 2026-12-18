@@ -2,7 +2,7 @@
 // Provides persistent state via chrome.storage.local and listens to window/tab events.
 
 try {
-  importScripts("./eventHandlers.js", "./settings.js");
+  importScripts("./eventHandlers.js", "./settings.js", "./backup.js");
 } catch (e) {
   console.log(e);
 }
@@ -382,6 +382,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const res = await openWindow(msg.name);
         sendResponse({ok:true, res});
         return;
+      } else if (msg && msg.type === 'backupNow') {
+        sendResponse(await backupToBookmarks(true));
+        return;
+      } else if (msg && msg.type === 'renameBackupFolder') {
+        sendResponse({ renamed: await renameBackupFolder() });
+        return;
+      } else if (msg && msg.type === 'backupCheck') {
+        sendResponse(await backupToBookmarks());
+        return;
       } else if (msg && msg.type === 'updateMsgCount') {
         // stub: set badge text to msg.count
         try { chrome.action.setBadgeText({text: String(msg.count)}); } catch(e){}
@@ -486,4 +495,19 @@ chrome.tabs.onDetached.addListener((tabId, detachedInfo) => {
 
 chrome.tabs.onAttached.addListener((tabId, attachedInfo) => {
   whenReady(() => onTabAttached(tabId, attachedInfo));
+});
+
+// Bookmark backups: check whether one is due every hour and when the browser starts
+whenReady(() => ensureBackupAlarm());
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === BACKUP_ALARM) whenReady(() => backupToBookmarks());
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  whenReady(() => backupToBookmarks());
+});
+
+chrome.runtime.onInstalled.addListener(() => {
+  whenReady(() => backupToBookmarks());
 });
