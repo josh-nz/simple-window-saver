@@ -1,6 +1,5 @@
-/* Chrome sizes its settings box to fit this page. With no fixed size, the text rewraps as the box
-   resizes, which resizes the box again, and a scrollbar coming and going makes it worse. A fixed
-   size, with space always kept for a scrollbar, stops the box resizing itself. */
+/* The settings open in their own tab, as one centred column.
+   Space is always kept for a scrollbar, so the column doesn't shift when one appears. */
 html {
   scrollbar-gutter: stable;
 }
@@ -8,9 +7,14 @@ html {
 body {
   font-family: "Helvetica", "sans-serif";
   font-size: 100%;
-  margin: 10px;
   width: 520px;
-  min-height: 580px;
+  max-width: calc(100% - 32px);
+  margin: 24px auto;
+}
+
+h1 {
+  font-size: 160%;
+  margin: 0 0 20px;
 }
 
 fieldset {
