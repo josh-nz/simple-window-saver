@@ -16,8 +16,8 @@ function onTabChanged(tabId, windowId) {
       const closedNames = Object.keys(closedWindows).filter(n => savedWindows[n]);
       name = matchOpenWindows([browserWindow], closedNames)[0];
     }
-    // if the window is saved, we update it
-    if (name) {
+    // if the window is saved, we update it, unless only the extension's own pages are left in it
+    if (name && listTabs(browserWindow).length > 0) {
       savedWindows[name] = new SavedWindow(browserWindow);
     }
 

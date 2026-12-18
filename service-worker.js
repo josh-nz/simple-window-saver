@@ -37,8 +37,20 @@ let isStateLoaded = false;
 // Custom SavedWindow object to save only what we need
 function SavedWindow(browserWindow) {
   this.id = browserWindow.id;
-  this.tabs = (browserWindow.tabs || []).map(t => savedTab(t.id, getTabUrl(t), t.pinned));
+  this.tabs = listTabs(browserWindow).map(t => savedTab(t.id, getTabUrl(t), t.pinned));
 };
+
+// This extension's own pages, such as the settings tab, aren't part of a saved list. The browser
+// closes them when the extension reloads or updates, so a list that included one would no longer
+// match its window afterwards. Other extensions' pages, such as suspended tabs, are kept.
+function isOwnPage(url) {
+  return !!url && url.startsWith(chrome.runtime.getURL(''));
+}
+
+// The tabs of a window that belong in its saved list
+function listTabs(browserWindow) {
+  return (browserWindow.tabs || []).filter(t => !isOwnPage(getTabUrl(t)));
+}
 
 // The fields kept for each saved tab. Titles and other details aren't stored, because nothing uses them.
 function savedTab(id, url, pinned) {
@@ -114,10 +126,13 @@ async function initialize() {
   if (typeof savedWindows !== 'object' || savedWindows === null) savedWindows = {};
   // Earlier versions also stored a focused flag and each tab's title and window id.
   // Drop them, so they are removed from storage the next time it is written.
+  // Also drop this extension's own pages, which earlier versions could save in a list.
   for (const savedWindow of Object.values(savedWindows)) {
     if (!savedWindow || !Array.isArray(savedWindow.tabs)) continue;
     delete savedWindow.focused;
-    savedWindow.tabs = savedWindow.tabs.map(t => savedTab(t.id, t.url, t.pinned));
+    savedWindow.tabs = savedWindow.tabs
+      .filter(t => !isOwnPage(t.url))
+      .map(t => savedTab(t.id, t.url, t.pinned));
   }
   isStateLoaded = true;
 
@@ -207,11 +222,13 @@ function tabsMatch(browserWindow, savedWindow) {
   if (!browserWindow.tabs || !savedWindow || !savedWindow.tabs) {
     return false;
   }
-  if (browserWindow.tabs.length < savedWindow.tabs.length || savedWindow.tabs.length == 0) {
+  // the extension's own pages, such as a settings tab, don't count either way
+  const tabs = listTabs(browserWindow);
+  if (tabs.length < savedWindow.tabs.length || savedWindow.tabs.length == 0) {
     return false;
   }
   return savedWindow.tabs.every((savedTab, i) => {
-    const tab = browserWindow.tabs[i];
+    const tab = tabs[i];
     // Either ID or URL will confirm if it was the same tab.
     // Saved tab ids are cleared at browser startup, so an id match is only from this session.
     if (savedTab.id !== undefined && savedTab.id !== null && tab.id === savedTab.id) return true;
@@ -238,8 +255,9 @@ function placeInList(name, position) {
 }
 
 async function saveWindow(browserWindow, displayName) {
-  // we don't accept empty or duplicate names
+  // we don't accept empty or duplicate names, or a window with nothing to save
   if (displayName == "" || savedWindows[displayName]) return;
+  if (listTabs(browserWindow).length == 0) return;
 
   const newWindow = new SavedWindow(browserWindow);
   savedWindows[displayName] = newWindow;
@@ -453,7 +471,8 @@ async function updateBadgeForWindowId(windowId) {
 
 async function updateBadgeForWindow(browserWindow) {
   if (!browserWindow || !browserWindow.id) return;
-  const count = windowIdToName[browserWindow.id] ? browserWindow.tabs.length.toString() : "";
+  // count the tabs in the list, not the extension's own pages
+  const count = windowIdToName[browserWindow.id] ? listTabs(browserWindow).length.toString() : "";
   for (let i in browserWindow.tabs) {
     updateBadgeForTab(browserWindow.tabs[i].id, count);
   }
