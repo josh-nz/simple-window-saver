@@ -82,6 +82,29 @@ select, button, input[type="number"], input[type="text"] {
   padding: 0;
 }
 
+/* the sites that match by site: one per row, with a button to remove it */
+#siteMatchHosts {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+}
+
+#siteMatchHosts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+/* site names are as wide as the box below, so the Remove buttons line up with Add site */
+#siteMatchHosts li span, #siteMatchInput {
+  width: 22em;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 /* A one-line entry is the same height as the rows above. A long entry wraps like ordinary
    text, and a long name breaks rather than widening the page. */
 #deletedLists li {

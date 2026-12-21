@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  setUpSiteMatchHosts(settings);
   setUpBackupSettings(settings);
   setUpDeletedLists(settings);
 });
@@ -62,6 +63,92 @@ function setUpWholeNumberInput(id, key, value, description, onSaved, beforeSave)
 }
 
 /* BOOKMARK BACKUPS */
+
+/* SITES THAT CHANGE THEIR OWN ADDRESS */
+
+function setUpSiteMatchHosts(settings) {
+  const input = document.getElementById('siteMatchInput');
+  renderSiteMatchHosts(settings.siteMatchHosts);
+
+  const add = async () => {
+    const host = hostFromInput(input.value);
+    if (!host) {
+      showStatus("Enter a site, such as outlook.cloud.microsoft, or paste a link to it.", true);
+      return;
+    }
+    if (await addSiteMatchHost(host)) input.value = "";
+  };
+  document.getElementById('siteMatchAdd').addEventListener('click', add);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      add();
+    }
+  });
+
+  // the list can also change from elsewhere, such as another settings tab
+  chrome.storage.onChanged.addListener(async (changes, area) => {
+    if (area === 'local' && changes.settings) renderSiteMatchHosts((await getSettings()).siteMatchHosts);
+  });
+}
+
+// Adds a site to the list. Resolves to whether it is now in the list.
+async function addSiteMatchHost(host) {
+  const hosts = (await getSettings()).siteMatchHosts;
+  const coveredBy = hosts.find(entry => hostCovered(host, entry));
+  if (coveredBy) {
+    showStatus(coveredBy === host ? host + " is already in the list." : host + " is already covered by " + coveredBy + ".");
+    return true;
+  }
+  if (hosts.length >= MAX_SITE_MATCH_HOSTS) {
+    showStatus("The list can have up to " + MAX_SITE_MATCH_HOSTS + " sites.", true);
+    return false;
+  }
+  try {
+    await setSetting('siteMatchHosts', [...hosts, host]);
+    renderSiteMatchHosts([...hosts, host]);
+    showStatus("Saved");
+    return true;
+  } catch (e) {
+    console.error(e);
+    showStatus("Couldn't save that setting.", true);
+    return false;
+  }
+}
+
+async function removeSiteMatchHost(host) {
+  const hosts = (await getSettings()).siteMatchHosts.filter(entry => entry !== host);
+  try {
+    await setSetting('siteMatchHosts', hosts);
+    renderSiteMatchHosts(hosts);
+    showStatus("Saved");
+  } catch (e) {
+    console.error(e);
+    showStatus("Couldn't save that setting.", true);
+  }
+}
+
+function renderSiteMatchHosts(hosts) {
+  const list = document.getElementById('siteMatchHosts');
+  if (hosts.length === 0) {
+    const li = document.createElement('li');
+    li.textContent = "No sites";
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(...hosts.map(host => {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = host;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = "Remove";
+    remove.setAttribute('aria-label', "Remove " + host);
+    remove.addEventListener('click', () => removeSiteMatchHost(host));
+    li.append(name, remove);
+    return li;
+  }));
+}
 
 const BOOKMARKS_PERMISSION = { permissions: ['bookmarks'] };
 

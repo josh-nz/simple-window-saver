@@ -25,6 +25,22 @@
     </fieldset>
 
     <fieldset>
+      <legend>Sites that change their own address</legend>
+      <p class="note">
+        After the browser restarts, a window matches its saved list when its tabs show the same pages
+        in the same order. Some sites, such as web mail, change their address as they load, which can
+        stop a window matching. Tabs on these sites match by site instead of by full address.
+        Each site also covers its subdomains.
+      </p>
+      <ul id="siteMatchHosts"></ul>
+      <div class="row">
+        <input type="text" id="siteMatchInput" spellcheck="false" autocomplete="off"
+          placeholder="Site, such as outlook.cloud.microsoft, or a link" aria-label="Site to add" />
+        <button type="button" id="siteMatchAdd">Add site</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Back up lists to bookmarks</legend>
       <label class="inline">
         Back up every

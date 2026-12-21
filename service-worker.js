@@ -34,6 +34,10 @@ let undoWindows = new Object();
 // Until then the state above is empty, and writing it would wipe the saved windows.
 let isStateLoaded = false;
 
+// Sites whose tabs match a saved list by site rather than full address, from the settings.
+// Kept here, and updated when the settings change, so matching can stay synchronous.
+let siteMatchHosts = DEFAULT_SETTINGS.siteMatchHosts;
+
 // Custom SavedWindow object to save only what we need
 function SavedWindow(browserWindow) {
   this.id = browserWindow.id;
@@ -118,6 +122,7 @@ async function initialize() {
   const s = await getAllStorage();
   const isNewBrowserSession = await startBrowserSession();
   const browserWindows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
+  siteMatchHosts = (await getSettings()).siteMatchHosts;
   savedWindowNames = s.savedWindowNames;
   savedWindows = s.savedWindows;
 
@@ -211,6 +216,11 @@ function matchOpenWindows(browserWindows, names) {
   for (const name of names) {
     if (!matched.includes(name)) tryMatch(name, w => tabsMatch(w, savedWindows[name]));
   }
+  // Only then allow tabs on the sites in the settings to match by site, so an exact match
+  // always takes priority
+  for (const name of names) {
+    if (!matched.includes(name)) tryMatch(name, w => tabsMatch(w, savedWindows[name], true));
+  }
   return matched;
 }
 
@@ -218,7 +228,9 @@ function matchOpenWindows(browserWindows, names) {
 // we are optimistic here: as long as the tabs of the new window
 // match those of the saved window, we consider them equal
 // even if the new window has more tabs
-function tabsMatch(browserWindow, savedWindow) {
+// Whether a window's tabs start with a saved list's tabs, in order. With bySite, a tab on one of
+// the sites in the settings also matches a saved tab on the same site showing a different page.
+function tabsMatch(browserWindow, savedWindow, bySite = false) {
   if (!browserWindow.tabs || !savedWindow || !savedWindow.tabs) {
     return false;
   }
@@ -227,14 +239,37 @@ function tabsMatch(browserWindow, savedWindow) {
   if (tabs.length < savedWindow.tabs.length || savedWindow.tabs.length == 0) {
     return false;
   }
-  return savedWindow.tabs.every((savedTab, i) => {
-    const tab = tabs[i];
-    // Either ID or URL will confirm if it was the same tab.
-    // Saved tab ids are cleared at browser startup, so an id match is only from this session.
-    if (savedTab.id !== undefined && savedTab.id !== null && tab.id === savedTab.id) return true;
-    const url = normaliseUrl(getTabUrl(tab));
-    return url !== '' && url === normaliseUrl(savedTab.url);
-  });
+  return savedWindow.tabs.every((savedTab, i) => tabMatchesSaved(tabs[i], savedTab, bySite));
+}
+
+function tabMatchesSaved(tab, savedTab, bySite) {
+  // Either ID or URL will confirm if it was the same tab.
+  // Saved tab ids are cleared at browser startup, so an id match is only from this session.
+  if (savedTab.id !== undefined && savedTab.id !== null && tab.id === savedTab.id) return true;
+  const url = normaliseUrl(getTabUrl(tab));
+  const savedUrl = normaliseUrl(savedTab.url);
+  if (url === '') return false;
+  if (url === savedUrl) return true;
+  if (!bySite) return false;
+  // Sites such as web mail change their address as they load, so a restored tab can be on a
+  // different page of the same site by the time it is compared
+  const entry = siteMatchEntry(savedUrl);
+  return !!entry && hostCovered(urlHost(url), entry);
+}
+
+// The entry in the settings' site list that covers a url's site, if there is one
+function siteMatchEntry(url) {
+  const host = urlHost(url);
+  return host ? siteMatchHosts.find(entry => hostCovered(host, entry)) : undefined;
+}
+
+// A url's host name in lower case, or '' if it has none
+function urlHost(url) {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch (e) {
+    return '';
+  }
 }
 
 async function markWindowAsOpen(browserWindow, displayName) {
@@ -540,4 +575,16 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onStartup.addListener(runScheduledTasks);
+
+// When the site list in the settings changes, use it, and check unmatched windows again
+// in case one now matches
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.settings) return;
+  whenReady(async () => {
+    const { siteMatchHosts: hosts } = await getSettings();
+    if (JSON.stringify(hosts) === JSON.stringify(siteMatchHosts)) return;
+    siteMatchHosts = hosts;
+    await rematchClosedWindows();
+  });
+});
 chrome.runtime.onInstalled.addListener(runScheduledTasks);
