@@ -15,10 +15,16 @@ Deleted lists are kept for 30 days, so they can be recovered, and then removed. 
 If you turn on bookmark backups in the settings, your saved lists (their names and tab URLs) are also saved as bookmarks in your browser. Like your other bookmarks, they are synced to your other devices if browser sync is on, and they stay in your bookmarks if the extension is removed.
 
 # Tests
-The tests run the extension's own code in a simulated browser, with Node and no packages to install:
+The tests run the extension's own code in a simulated browser, with Node and no packages to install. To run them all:
 
 ```
-node tests/matching.test.js
+node tests/run.js
 ```
 
-The run exits with an error code if any check fails. The `tests` folder isn't part of the extension, so leave it out when packaging for the store.
+Or run one file on its own, for example `node tests/backup.test.js`:
+
+- `matching.test.js`: matching open windows to saved lists, including sites that change their own address
+- `backup.test.js`: bookmark backups and their settings
+- `deletedLists.test.js`: keeping and purging deleted lists
+
+A run exits with an error code if any check fails. The `tests` folder isn't part of the extension, so leave it out when packaging for the store.
