@@ -13,3 +13,12 @@ Simple Window Saver Restored **does not collect any information from you.** Data
 Deleted lists are kept for 30 days, so they can be recovered, and then removed. You can change how long they are kept, or remove them straight away, in the settings.
 
 If you turn on bookmark backups in the settings, your saved lists (their names and tab URLs) are also saved as bookmarks in your browser. Like your other bookmarks, they are synced to your other devices if browser sync is on, and they stay in your bookmarks if the extension is removed.
+
+# Tests
+The tests run the extension's own code in a simulated browser, with Node and no packages to install:
+
+```
+node tests/matching.test.js
+```
+
+The run exits with an error code if any check fails. The `tests` folder isn't part of the extension, so leave it out when packaging for the store.
