@@ -92,6 +92,8 @@ async function onWindowCreated(browserWindow) {
 // Update internal mapping when a window is removed
 async function onWindowRemoved(windowId) {
   const name = windowIdToName[windowId];
+  // a list can't match a window that has closed
+  forgetUnmatched((unmatchedName, entry) => entry.windowId === windowId);
   
   if (name && savedWindows[name]) {
     // mark as closed: keep the savedWindow but clear id

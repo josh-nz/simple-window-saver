@@ -86,10 +86,39 @@ function setUpSiteMatchHosts(settings) {
     }
   });
 
-  // the list can also change from elsewhere, such as another settings tab
+  // the list can also change from elsewhere, such as another settings tab or an Add button below
+  renderUnmatchedLists();
   chrome.storage.onChanged.addListener(async (changes, area) => {
-    if (area === 'local' && changes.settings) renderSiteMatchHosts((await getSettings()).siteMatchHosts);
+    if (area !== 'local') return;
+    if (changes.settings) renderSiteMatchHosts((await getSettings()).siteMatchHosts);
+    if (changes.unmatchedLists) renderUnmatchedLists();
   });
+}
+
+// Shows the lists that didn't match an open window only because tabs on some sites were on a
+// different page, each with a button to add each of those sites
+async function renderUnmatchedLists() {
+  const { unmatchedLists = {} } = await chrome.storage.local.get('unmatchedLists');
+  const entries = Object.entries(unmatchedLists).sort((a, b) => a[0].localeCompare(b[0]));
+  document.getElementById('unmatchedBox').hidden = entries.length === 0;
+  document.getElementById('unmatchedLists').replaceChildren(...entries.map(([name, { hosts, tabs }]) => {
+    const li = document.createElement('li');
+    const b = document.createElement('b');
+    b.textContent = name;
+    const sites = hosts.length === 1 ? "a tab on " + hosts[0] + " was"
+      : "tabs on " + hosts.slice(0, -1).join(", ") + " and " + hosts[hosts.length - 1] + " were";
+    li.append(b, " (" + tabs + (tabs == 1 ? " tab" : " tabs") + "): " + sites + " on a different page.");
+    const buttons = document.createElement('div');
+    for (const host of hosts) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.textContent = "Add " + host;
+      add.addEventListener('click', () => addSiteMatchHost(host));
+      buttons.append(add);
+    }
+    li.append(buttons);
+    return li;
+  }));
 }
 
 // Adds a site to the list. Resolves to whether it is now in the list.

@@ -38,6 +38,11 @@ let isStateLoaded = false;
 // Kept here, and updated when the settings change, so matching can stay synchronous.
 let siteMatchHosts = DEFAULT_SETTINGS.siteMatchHosts;
 
+// Lists that didn't match an open window only because tabs on some sites were on different pages,
+// so adding those sites to the site list would match them: name -> { hosts, tabs, windowId }.
+// Kept in storage as "unmatchedLists" for the settings page. Only site names are kept, not urls.
+let unmatchedLists = {};
+
 // Custom SavedWindow object to save only what we need
 function SavedWindow(browserWindow) {
   this.id = browserWindow.id;
@@ -162,6 +167,7 @@ async function initialize() {
   for (const name in closedWindows) closedWindows[name].id = undefined;
 
   await setAllStorage();
+  await recordUnmatchedLists(browserWindows);
   console.log("Service worker initialized. Saved windows:", savedWindowNames.length,
     "Open:", Object.keys(windowIdToName).length);
 
@@ -178,11 +184,54 @@ async function initialize() {
 // Check all open windows against saved windows that are not currently open
 async function rematchClosedWindows() {
   const names = Object.keys(closedWindows).filter(name => savedWindows[name]);
-  if (names.length == 0) return;
   const browserWindows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
-  if (matchOpenWindows(browserWindows, names).length > 0) {
+  if (names.length > 0 && matchOpenWindows(browserWindows, names).length > 0) {
     await setAllStorage();
   }
+  await recordUnmatchedLists(browserWindows);
+}
+
+// Finds the lists that a window would match if some sites were in the site list: every saved
+// tab is on the same site as the window's tab in the same position, and the tabs that differ
+// are on sites not in the list. A moved, added or closed tab doesn't count, because adding a
+// site wouldn't fix it. Each list is recorded once, against the window it is closest to.
+function findUnmatchedLists(browserWindows) {
+  const found = {};
+  for (const name of Object.keys(closedWindows)) {
+    const saved = savedWindows[name];
+    if (!saved || !saved.tabs || saved.tabs.length === 0) continue;
+    for (const browserWindow of browserWindows) {
+      if (windowIdToName[browserWindow.id]) continue;
+      const tabs = listTabs(browserWindow);
+      if (tabs.length < saved.tabs.length) continue;
+      const hosts = new Set();
+      const sameSites = saved.tabs.every((savedTab, i) => {
+        if (tabMatchesSaved(tabs[i], savedTab, true)) return true;
+        const host = urlHost(normaliseUrl(savedTab.url));
+        if (!host || host !== urlHost(normaliseUrl(getTabUrl(tabs[i])))) return false;
+        hosts.add(host);
+        return true;
+      });
+      if (!sameSites || hosts.size === 0) continue;
+      if (!found[name] || hosts.size < found[name].hosts.length) {
+        found[name] = { hosts: [...hosts].sort(), tabs: saved.tabs.length, windowId: browserWindow.id };
+      }
+    }
+  }
+  return found;
+}
+
+async function recordUnmatchedLists(browserWindows) {
+  unmatchedLists = findUnmatchedLists(browserWindows);
+  await chrome.storage.local.set({ unmatchedLists });
+}
+
+// Removes lists from the record once they no longer apply: matched, deleted, or their window closed
+function forgetUnmatched(isGone) {
+  const names = Object.keys(unmatchedLists).filter(name => isGone(name, unmatchedLists[name]));
+  if (names.length === 0) return;
+  for (const name of names) delete unmatchedLists[name];
+  chrome.storage.local.set({ unmatchedLists }).catch(console.error);
 }
 
 // Clean up names with no saved window, and saved windows with no name
@@ -277,6 +326,8 @@ async function markWindowAsOpen(browserWindow, displayName) {
   windowIdToName[browserWindow.id] = displayName;
   savedWindows[displayName].id = browserWindow.id;
   updateBadgeForWindow(browserWindow);
+  // a list that matched, or a window that now has a list, is no longer unmatched
+  forgetUnmatched((name, entry) => name === displayName || entry.windowId === browserWindow.id);
 }
 
 // Puts a name at the top or bottom of the popup list, or leaves it where it is for "none".
@@ -340,6 +391,7 @@ async function deleteSavedWindow(name) {
     }
   }
   if (closedWindows[name]) delete closedWindows[name];
+  forgetUnmatched(unmatchedName => unmatchedName === name);
 
   await setAllStorage();
   // keep a copy for the number of days in the settings

@@ -32,6 +32,10 @@
         stop a window matching. Tabs on these sites match by site instead of by full address.
         Each site also covers its subdomains.
       </p>
+      <div id="unmatchedBox" hidden>
+        <p class="unmatched-heading">These lists didn't match an open window</p>
+        <ul id="unmatchedLists"></ul>
+      </div>
       <ul id="siteMatchHosts"></ul>
       <div class="row">
         <input type="text" id="siteMatchInput" spellcheck="false" autocomplete="off"
